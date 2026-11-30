@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-11-30",
   "people": [
     {
       "id": "person-001",
@@ -130,7 +130,7 @@
     {
       "id": "person-019",
       "name": "Agustina Rios",
-      "email": "arios@arredo.com.ar",
+      "email": "amrios@arredo.com.ar",
       "day": 18,
       "month": 2
     },
@@ -144,7 +144,7 @@
     {
       "id": "person-021",
       "name": "Teresa Gomez",
-      "email": "tgomez@arredo.com.ar",
+      "email": "mgomez@arredo.com.ar",
       "day": 14,
       "month": 10
     },
@@ -214,7 +214,7 @@
     {
       "id": "person-031",
       "name": "Mariano José Lavallol",
-      "email": "mlavallol@arredo.com.ar",
+      "email": "mllavallol@arredo.com.ar",
       "day": 5,
       "month": 11
     },
