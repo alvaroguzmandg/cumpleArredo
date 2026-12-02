@@ -1,14 +1,16 @@
 # Confetti · Cumpleaños del equipo
 
-Calendario responsive con cumpleaños de hoy, próximos, búsqueda y filtro por mes. Sin Google Cloud, OAuth ni servicios pagos nuevos. Usa archivos estáticos, actualizaciones desde el chat y saludos editables.
+Calendario responsive con cumpleaños de hoy, próximos, búsqueda y filtro por mes. Sin Google Cloud ni OAuth. El formulario de altas guarda cumpleaños compartidos con el alojamiento de Sites y Cloudflare D1; GitHub Pages conserva la interfaz estática.
 
 ## Datos y actualizaciones
 
-La página muestra exclusivamente la lista publicada en `dist/birthdays.json`: identificador neutro, nombre completo, correo de Arredo, día y mes. Los correos se incluyen en los datos públicos de la web con autorización del usuario del 25/11/2026; el repositorio es público con autorización del usuario. No incluye años de nacimiento. La lista reúne respuestas del formulario y altas manuales; las coincidencias se unifican por correo y nombre. Es una actualización manual, no una sincronización con Google.
+La lista combina `dist/birthdays.json` con las altas compartidas en la tabla `birthday_additions` de D1. Los correos se incluyen en los datos públicos con autorización del usuario; el repositorio y la web son públicos. No incluye años de nacimiento. El formulario pide nombre, apellido, mail y fecha de nacimiento: valida la fecha completa y descarta el año antes de persistir. Las altas aparecen directamente para todos, según lo solicitado el 02/12/2026. No hay sincronización automática con Google.
 
-Las altas, correcciones y actualizaciones se solicitan en el chat. La página no ofrece formularios de carga, edición, importación ni exportación de cumpleaños. No utiliza registros locales creados con versiones anteriores; muestra la misma lista publicada para todo el equipo. Solo hay dos vistas: Cumpleaños y Calendario. La página no incluye recordatorios ni notificaciones.
+El botón «Agregar cumpleaños» abre el formulario de alta. Los cuatro campos son obligatorios; se rechazan fechas inexistentes o futuras y duplicados por mail normalizado o nombre completo/día/mes. Las correcciones se siguen solicitando desde el chat. La lista se vuelve a consultar al regresar a la página y cada minuto mientras esté visible. No se guardan cumpleaños en localStorage. Solo hay dos vistas: Cumpleaños y Calendario.
 
-Para actualizar desde el chat se puede pedir leer nuevamente la hoja conectada de Google o entregar los nombres, correos y cumpleaños. Antes de publicar, transformar cada registro a `id`, `name`, `email`, `day`, `month`; excluir marca temporal y año de nacimiento. Unificar por correo normalizado y nombre sin tildes ni diferencias de mayúsculas; conservar los identificadores existentes y el nombre más completo del formulario. Verificar fechas y duplicados, ejecutar `npm test`, publicar el alojamiento y guardar el código en el repositorio. Las credenciales y respuestas originales nunca deben guardarse en Git.
+El flujo de Power Automate conserva una lista independiente en su acción `Equipo`: las altas de esta web NO actualizan ese flujo automáticamente. Al mantener los avisos desde el chat, consultar `/api/birthdays` e incorporar los nuevos registros también en Power Automate. La lista del flujo debe conservar las correcciones amrios@arredo.com.ar, mllavallol@arredo.com.ar y mgomez@arredo.com.ar. Las altas web permanecen en D1 entre publicaciones; no reemplazar esa tabla con la lista estática.
+
+Para actualizar desde el chat se puede leer la hoja conectada de Google o entregar los datos. Antes de publicar, transformar cada registro a `id`, `name`, `email`, `day`, `month`; excluir marca temporal y año de nacimiento. Unificar también con las altas compartidas consultando la API. Las credenciales y respuestas originales nunca deben guardarse en Git. Las migraciones generadas en `drizzle/` son solo de esquema; Sites las aplica al publicar. No crear tablas durante las solicitudes.
 
 Los saludos permiten copiar texto, abrir el correo con destinatario y mensaje o abrir el chat de Teams por correo con el mensaje preparado. No se envía nada automáticamente. La apertura del chat requiere una cuenta de Teams con acceso a esa persona. Los correos se muestran al preparar el saludo; la lista principal conserva el texto Equipo Arredo.
 
@@ -20,10 +22,10 @@ Web principal: https://alvaroguzmandg.github.io/cumpleArredo/
 
 Copia en Sites: https://cumples-equipo-ag-2026.alvaroguzmandg.chatgpt.site
 
-GitHub Pages publica la raíz de la rama `gh-pages`. El código fuente está en `main`; al actualizar la página, publicar en `gh-pages` el contenido de `dist/` y verificar el build de Pages. El repositorio y la web son públicos. La publicación en Sites se conserva como copia.
+GitHub Pages publica la raíz de `gh-pages`. Su formulario usa la API pública de la misma aplicación en Sites, con CORS limitado al origen de GitHub y al origen del servicio. El código fuente está en `main`. Publicar primero el Worker de Sites y luego los archivos públicos de `dist/` en `gh-pages`, excluyendo `server/` y `.openai/`. El Worker se genera con los mismos archivos de la interfaz embebidos y la lista base. GitHub Pages necesita que el servicio de Sites esté disponible para leer y guardar altas compartidas. Si la API falla, se muestra la última lista disponible y un aviso.
 
 ## Desarrollo y verificación
 
-`npm run dev`: servidor en http://localhost:4173. `npm test`: fechas, cambio de año, CSV, ICS, combinación de datos locales y exclusión de campos privados. Node 18+ y Python 3 para el servidor local. Sin instalación de dependencias ni compilación.
+Node 22.13+ (incluye `node:sqlite`) para desarrollo y tests. `npm install` instala solo las herramientas de generación de migraciones. `npm run db:generate` genera SQL y metadatos después de cambiar `db/schema.ts`. `npm run build` genera el Worker en `dist/server/index.js`; los archivos de la interfaz permanecen en la raíz de `dist/`. `npm run dev` abre http://127.0.0.1:4173 con una base SQLite local en `.local/preview.sqlite`, separada de producción. `npm test` verifica fechas, validación de las altas, persistencia compartida, duplicados, CORS y que no se guarden años de nacimiento.
 
 Los saludos se eligen al azar entre cinco mensajes y se personalizan con el nombre. Al abrir de nuevo un saludo o pulsar “Otro saludo”, se elige una variante distinta de la anterior para esa persona durante la sesión. El texto se puede editar antes de copiarlo o abrir el correo. Los botones abren borradores: vos revisás y enviás.

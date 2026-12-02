@@ -1,0 +1,44 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {validateBirthdaySubmission} from '../dist/submissions.js';
+import {localDatabase} from '../scripts/local-db.mjs';
+await import('../scripts/build.mjs');
+const {default:worker}=await import('../dist/server/index.js');
+const origin='https://alvaroguzmandg.github.io';
+const sample={firstName:'María Elena',lastName:'Pérez',email:' MARIA@example.com ',birthDate:'2000-02-29'};
+const post=(body=sample,extra={})=>new Request('https://cumples-equipo-ag-2026.alvaroguzmandg.chatgpt.site/api/birthdays',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...extra},body:JSON.stringify(body)});
+test('validar campos obligatorios, fecha completa real, futuro y privacidad del año',()=>{
+ const now=new Date('2026-12-02T12:00:00Z');
+ const valid=validateBirthdaySubmission(sample,now);
+ assert.equal(valid.name,'María Elena Pérez');assert.equal(valid.email,'maria@example.com');assert.equal(valid.day,29);
+ assert.ok(!JSON.stringify(valid).includes('2000'));assert.ok(!('birthDate' in valid));
+ for(const field of ['firstName','lastName','email','birthDate'])assert.throws(()=>validateBirthdaySubmission({...sample,[field]:''},now));
+ for(const birthDate of ['2001-02-29','2000-04-31','2026-12-03','2030-01-01','1899-01-01','29/02/2000'])assert.throws(()=>validateBirthdaySubmission({...sample,birthDate},now));
+ assert.throws(()=>validateBirthdaySubmission({...sample,firstName:'<script>'},now));
+ assert.doesNotThrow(()=>validateBirthdaySubmission({...sample,firstName:'José',lastName:"D’Angelo"},now));
+});
+test('alta persistente, lista compartida y duplicados sin sobrescribir datos existentes',async()=>{
+ const DB=localDatabase(),env={DB};
+ const first=await worker.fetch(post(),env);assert.equal(first.status,201);
+ const result=await first.json();assert.equal(result.people.length,39);assert.equal(result.person.name,'María Elena Pérez');
+ const read=await worker.fetch(new Request('https://cumples-equipo-ag-2026.alvaroguzmandg.chatgpt.site/api/birthdays',{headers:{Origin:origin}}),{DB});
+ assert.equal(read.headers.get('Access-Control-Allow-Origin'),origin);
+ const list=await read.json();assert.equal(list.people.length,39);assert.equal(list.people.at(-1).email,'maria@example.com');
+ assert.ok(!JSON.stringify(list).includes('birthDate'));assert.ok(!JSON.stringify(list).includes('2000'));
+ const stored=DB.sqlite.prepare('SELECT * FROM birthday_additions').get();assert.ok(!('birth_date' in stored));assert.ok(!('year' in stored));
+ assert.equal((await worker.fetch(post({...sample,email:'MARIA@EXAMPLE.COM'}),env)).status,409);
+ assert.equal((await worker.fetch(post({...sample,email:'different@example.com',firstName:'Maria Elena',lastName:'Perez'}),env)).status,409);
+ assert.equal((await worker.fetch(post({...sample,email:'amrios@arredo.com.ar'}),env)).status,409);
+ assert.equal((await worker.fetch(post({...sample,firstName:'Agustina',lastName:'Pantano',birthDate:'1999-11-29'}),env)).status,409);
+ assert.equal(DB.sqlite.prepare('SELECT count(*) AS n FROM birthday_additions').get().n,1);
+ DB.sqlite.close();
+});
+test('errores de validación, origen y disponibilidad no generan registros',async()=>{
+ const DB=localDatabase(),env={DB};
+ assert.equal((await worker.fetch(post({...sample,lastName:''}),env)).status,400);
+ const hostile=await worker.fetch(post(sample,{Origin:'https://otro.example'}),env);assert.equal(hostile.status,403);assert.equal(hostile.headers.get('Access-Control-Allow-Origin'),null);
+ assert.equal((await worker.fetch(post(sample,{'Content-Type':'text/plain'}),env)).status,415);
+ assert.equal((await worker.fetch(post({...sample,firstName:'a'.repeat(5000)}),env)).status,400);
+ assert.equal((await worker.fetch(post(),{})).status,503);
+ assert.equal(DB.sqlite.prepare('SELECT count(*) AS n FROM birthday_additions').get().n,0);DB.sqlite.close();
+});

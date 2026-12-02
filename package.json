@@ -1,1 +1,1 @@
-{"name":"confetti-cumpleanos","private":true,"type":"module","scripts":{"dev":"python3 -m http.server 4173 --directory dist","test":"node tests/core.test.js"}}
+{"name":"confetti-cumpleanos","private":true,"type":"module","scripts":{"dev":"node scripts/dev.mjs","build":"node scripts/build.mjs","db:generate":"drizzle-kit generate","test":"node --test tests/*.test.js"},"devDependencies":{"drizzle-kit":"^0.31.8","drizzle-orm":"^0.44.7"}}

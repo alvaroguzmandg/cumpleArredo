@@ -1,11 +1,20 @@
 import {pickGreeting} from './greetings.js';
 import {nextBirthday, daysUntil, publicPeople, validatePerson} from './core.js';
+import {validateBirthdaySubmission} from './submissions.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const months=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const today=new Date();today.setHours(0,0,0,0);
 const fmt=d=>d.toLocaleDateString('es-AR',{day:'numeric',month:'long'});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let published=[],people=[],loading=true,loadError='';
+const apiRoot=location.hostname==='alvaroguzmandg.github.io'?'https://cumples-equipo-ag-2026.alvaroguzmandg.chatgpt.site':'';
+async function sharedRequest(options={}){
+ const response=await fetch(apiRoot+'/api/birthdays',{cache:'no-store',signal:AbortSignal.timeout(15000),...options});
+ const json=await response.json();
+ if(!response.ok){const error=new Error(json.error||'No pudimos consultar los cumpleaños.');error.field=json.field;throw error}
+ return json;
+}
+function setPublished(rows){if(!Array.isArray(rows))throw Error('La lista del equipo no tiene un formato válido.');rows.forEach(p=>validatePerson(p));published=publicPeople(rows,{includeEmail:true})}
 let view='home',mode='list',calendarMonth=today.getMonth(),calendarYear=today.getFullYear();
 function rebuild(){people=published;render()}
 let toastTimer;function toast(message){$('#toast').textContent=message;$('#toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4200)}
@@ -36,8 +45,42 @@ function renderCalendar(rows){const start=(new Date(calendarYear,calendarMonth,1
 function shiftMonth(amount){const d=new Date(calendarYear,calendarMonth+amount,1);calendarYear=d.getFullYear();calendarMonth=d.getMonth();renderResults()}
 const lastGreetings=new Map();
 function greet(p){openDialog('<h2>Un saludo para '+esc(p.name.split(' ')[0])+' ✦</h2><p>Prepará tu mensaje y elegí cómo saludar.</p>'+(p.email?'<p class="recipient">Para: <strong>'+esc(p.email)+'</strong></p>':'')+'<label class="field" for="greeting">Tu mensaje</label><textarea id="greeting"></textarea><div class="actions"><a class="btn" id="mail-link">↗ Abrir mi correo</a><a class="btn white" id="teams-link" target="_blank" rel="noopener noreferrer">Abrir chat en Teams</a><button class="btn white" id="another-greeting">↻ Otro saludo</button><button class="btn white" id="copy-greeting">Copiar saludo</button></div><p class="help">'+(p.email?'Se abre un borrador con el destinatario y el mensaje. Vos lo revisás y lo enviás desde tu cuenta.':'Todavía no hay un correo registrado para esta persona. Completá el destinatario o copiá el saludo y buscala en Teams.')+'</p>');const choose=()=>{const selected=pickGreeting(p.name,lastGreetings.get(p.id));lastGreetings.set(p.id,selected.index);$('#greeting').value=selected.text};choose();const update=()=>{const message=$('#greeting').value;$('#mail-link').href='mailto:'+(p.email?encodeURIComponent(p.email):'')+'?subject='+encodeURIComponent('¡Feliz cumpleaños, '+p.name.split(' ')[0]+'! 🎂')+'&body='+encodeURIComponent(message);$('#teams-link').href=p.email?'https://teams.microsoft.com/l/chat/0/0?users='+encodeURIComponent(p.email)+'&message='+encodeURIComponent(message):'https://teams.microsoft.com/'};update();$('#greeting').oninput=update;$('#another-greeting').onclick=()=>{choose();update()};$('#copy-greeting').onclick=async()=>{try{await navigator.clipboard.writeText($('#greeting').value);toast('Saludo copiado. Buscá a '+p.name+' en Teams.')}catch{toast('Seleccioná el texto del saludo y copialo.')}}}
-async function loadPublished(){loading=true;loadError='';render();try{const response=await fetch('./birthdays.json',{cache:'no-store'});if(!response.ok)throw Error('No pudimos actualizar la lista del equipo. Intentá otra vez.');const json=await response.json();if(!Array.isArray(json.people))throw Error('La lista del equipo no tiene un formato válido.');json.people.forEach(p=>validatePerson(p));published=publicPeople(json.people,{includeEmail:true});}catch(error){loadError=error.message;toast(loadError)}finally{loading=false;rebuild()}}
+function addBirthday(){
+ const maxDate=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+ openDialog('<div class="add-form-intro"><span class="form-illustration" aria-hidden="true">✦</span><h2>Un cumple más para celebrar</h2><p>Sumá a alguien al calendario del equipo. Todos los campos son obligatorios.</p></div><form id="birthday-form"><div class="form-grid"><div><label class="field" for="first-name">Nombre</label><input id="first-name" name="firstName" autocomplete="given-name" maxlength="90" placeholder="Ej. Agustina" required></div><div><label class="field" for="last-name">Apellido</label><input id="last-name" name="lastName" autocomplete="family-name" maxlength="90" placeholder="Ej. Pantano" required></div></div><label class="field" for="person-email">Mail</label><input id="person-email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="nombre@arredo.com.ar" required><label class="field" for="birth-date">Fecha de nacimiento</label><input id="birth-date" name="birthDate" type="date" autocomplete="bday" min="1900-01-01" max="'+maxDate+'" required><p class="form-privacy">El nombre, el mail y el día y mes estarán disponibles para el equipo. El año de nacimiento no se guarda ni se muestra.</p><p class="form-error" id="birthday-error" role="alert" tabindex="-1"></p><div class="actions form-actions"><button type="button" class="btn white" id="cancel-birthday">Cancelar</button><button type="submit" class="btn" id="save-birthday">Guardar cumpleaños</button></div></form>');
+ const form=$('#birthday-form'),errorBox=$('#birthday-error'),save=$('#save-birthday'),cancel=$('#cancel-birthday');
+ $('#first-name').focus();cancel.onclick=()=>$('#dialog').close();
+ form.onsubmit=async event=>{
+  event.preventDefault();errorBox.textContent='';
+  if(!form.reportValidity())return;
+  const input=Object.fromEntries(new FormData(form));
+  try{validateBirthdaySubmission(input)}catch(error){errorBox.textContent=error.message;form.elements.namedItem(error.field)?.focus();return}
+  save.disabled=true;cancel.disabled=true;save.textContent='Guardando…';form.setAttribute('aria-busy','true');
+  const closeButton=$('#dialog .dialog-top button');closeButton.disabled=true;
+  const preventClose=event=>event.preventDefault();$('#dialog').addEventListener('cancel',preventClose);
+  try{
+   const result=await sharedRequest({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+   setPublished(result.people);loadError='';loading=false;rebuild();
+   openDialog('<div class="birthday-success"><span class="success-art" aria-hidden="true">✦</span><h2>¡Ya está en el calendario!</h2><p><strong>'+esc(result.person.name)+'</strong><br>'+fmt(new Date(2000,result.person.month-1,result.person.day))+'</p><p>El equipo ya puede ver este cumpleaños y preparar un saludo.</p><button type="button" class="btn" id="see-birthday">Ver cumpleaños</button></div>');
+   $('#see-birthday').onclick=()=>{view='home';mode='list';$('#search').value=result.person.name;$('#month-filter').value='';render();$('#dialog').close();$('#search').focus()};
+   toast('Cumpleaños guardado para todo el equipo.');
+  }catch(error){errorBox.textContent=error.name==='TimeoutError'?'No pudimos confirmar el guardado. Actualizá la lista antes de volver a intentarlo.':error.message||'No pudimos guardar el cumpleaños. Revisá tu conexión e intentá nuevamente.';errorBox.focus()}
+  finally{save.disabled=false;cancel.disabled=false;save.textContent='Guardar cumpleaños';form.removeAttribute('aria-busy');closeButton.disabled=false;$('#dialog').removeEventListener('cancel',preventClose)}
+ };
+}
+async function loadPublished({quiet=false}={}){
+ if(!quiet){loading=true;loadError='';render()}
+ try{const json=await sharedRequest();setPublished(json.people);loadError=''}
+ catch(error){
+  if(!published.length){try{const response=await fetch('./birthdays.json',{cache:'no-store'});if(!response.ok)throw Error();setPublished((await response.json()).people)}catch{}}
+  loadError=published.length?'No pudimos consultar las nuevas altas. Mostramos la última lista disponible.':'No pudimos cargar los cumpleaños. Revisá tu conexión e intentá nuevamente.';
+  if(!quiet)toast(loadError);
+ }finally{loading=false;rebuild()}
+}
 months.forEach((month,i)=>$('#month-filter').insertAdjacentHTML('beforeend','<option value="'+(i+1)+'">'+month[0].toUpperCase()+month.slice(1)+'</option>'));
 $('#search').oninput=renderResults;$('#month-filter').onchange=()=>{if($('#month-filter').value)calendarMonth=Number($('#month-filter').value)-1;renderResults()};$$('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;mode=view==='calendar'?'calendar':'list';$('#search').value='';$('#month-filter').value='';render()});$$('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;view=mode==='calendar'?'calendar':'home';render()});render();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&new Date().toDateString()!==today.toDateString())location.reload()});
 
+$('#add-birthday').onclick=addBirthday;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')loadPublished({quiet:true})});
+setInterval(()=>{if(document.visibilityState==='visible')loadPublished({quiet:true})},60000);
 loadPublished();
